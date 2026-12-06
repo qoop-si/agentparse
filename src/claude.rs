@@ -1823,8 +1823,11 @@ fn stop_hooks(rec: &mut Obj) -> Hook {
 /// (and for a goal check that only re-armed the goal).
 fn attachment_line(sub: &str, a: &Obj) -> Option<String> {
     let s = |k: &str| a.get(k).and_then(Value::as_str);
+    // Claude's display path is relative to the session's directory; one that climbs out of it
+    // (`../../tmp/x`) reads worse than the absolute path it stands for.
     let path = || {
         s("displayPath")
+            .filter(|p| !p.starts_with("../"))
             .or_else(|| s("filename"))
             .or_else(|| s("path"))
     };

@@ -2172,6 +2172,10 @@ fn shown_attachments_are_one_line_notices() {
             json!({"type": "compact_file_reference", "filename": "/w/b.rs", "displayPath": "b.rs"}),
         ),
         att(
+            "o",
+            json!({"type": "compact_file_reference", "filename": "/tmp/c.txt", "displayPath": "../../tmp/c.txt"}),
+        ),
+        att(
             "s",
             json!({"type": "invoked_skills", "skills": [{"name": "commit", "content": "body"}, {"name": "review"}]}),
         ),
@@ -2209,6 +2213,7 @@ fn shown_attachments_are_one_line_notices() {
         ("directory", "Listed directory src/"),
         ("nested_memory", "Loaded CLAUDE.md"),
         ("compact_file_reference", "Referenced file b.rs"),
+        ("compact_file_reference", "Referenced file /tmp/c.txt"),
         ("invoked_skills", "Skills restored: commit, review"),
         ("diagnostics", "Found 2 new diagnostic issues in 1 file"),
         ("goal_status", "Goal met: tests pass"),
