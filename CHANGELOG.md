@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/qoop-si/agentparse/compare/v0.1.0...v0.1.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* **claude:** show the absolute path when the display path climbs out ([67df039](https://github.com/qoop-si/agentparse/commit/67df039ec013c4d05d9693b174b100004e410925))
+
 ## 0.1.0 (2026-11-08)
 
 
