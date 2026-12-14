@@ -1,6 +1,6 @@
 # Introduction
 
-agentparse reads the session transcripts that coding agents leave on disk and turns each one into a single Rust model. It supports Claude Code, Codex, OpenCode and Gemini CLI.
+agentparse reads the session transcripts that coding agents leave on disk and turns each one into a single Rust model. It supports Claude Code, Codex, OpenCode, Gemini CLI, Antigravity CLI, Pi, Grok Build, Crush and Kiro CLI.
 
 Each product stores sessions differently. Claude Code writes one JSONL line per content block. Codex writes rollouts with a separate record for every event. OpenCode keeps rows in SQLite. Gemini CLI rewrites or patches a chat file. agentparse hides all of that behind one set of types, so the code that reads a session does not depend on which agent wrote it.
 
@@ -22,7 +22,7 @@ Each product stores sessions differently. Claude Code writes one JSONL line per 
 
 ## How it works
 
-You give agentparse a file, a discovered session, or an OpenCode database id. It detects the product and format, reads the records, and returns a `Session`. Records it cannot read become `warnings` on the session instead of failing the parse. The input is only ever read: transcripts are opened read-only and SQLite databases are opened read-only.
+You give agentparse a file, a discovered session, or an OpenCode or Crush database id. It detects the product and format, reads the records, and returns a `Session`. Records it cannot read become `warnings` on the session instead of failing the parse. The input is only ever read: transcripts are opened read-only and SQLite databases are opened read-only.
 
 A tool call is a part of the assistant message that made it. The result is attached to the call, so there is no pairing step. When a result has no call in the parsed records (for example when you parse only the tail of a file), it stays as a `Part::ToolResult` with a warning.
 
@@ -34,8 +34,15 @@ A tool call is a part of the assistant message that made it. The result is attac
 | Codex | JSONL rollouts, also `.jsonl.zst` | `codex-flat`, `codex-legacy`, `codex-paginated` |
 | OpenCode | SQLite database, and the old JSON storage tree | `opencode-v1`, `opencode-v2`, `opencode-v1+v2`, `opencode-json` |
 | Gemini CLI | `.json` and `.jsonl` chat files | `gemini-g1`, `gemini-g2`, `gemini-g3` |
+| Antigravity CLI (`agy`) | JSONL step records, a full and a compact transcript | `antigravity-full`, `antigravity` |
+| Pi | JSONL entry tree (`id`/`parentId`); the active branch is read | `pi-v3` |
+| Grok Build (`grok`) | Agent Client Protocol update stream plus `summary.json` | `grok-acp` |
+| Crush | SQLite database per project, listed in `projects.json` | `crush` |
+| Kiro CLI (`kiro-cli`) | JSONL message log plus `session.json`, subagent runs in `sub-executions/` | `kiro-v3` |
 
-The per-product pages explain where each product keeps files and how its records map to the model: [Claude Code](#claude), [Codex](#codex), [OpenCode](#opencode), [Gemini CLI](#gemini).
+Crush records a session cost but no token counts, and Kiro records credits only, so their token counts stay 0.
+
+The per-product pages explain where each product keeps files and how its records map to the model: [Claude Code](#claude), [Codex](#codex), [OpenCode](#opencode), [Gemini CLI](#gemini). The other five have no page of their own yet; the [installation](#installation) page lists where they keep files.
 
 ## What it does not do
 

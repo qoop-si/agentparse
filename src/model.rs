@@ -24,10 +24,28 @@ pub enum Agent {
     Codex,
     Opencode,
     Gemini,
+    /// Antigravity CLI (`agy`).
+    Antigravity,
+    Pi,
+    /// Grok Build (`grok`).
+    Grok,
+    Crush,
+    /// Kiro CLI (`kiro-cli`).
+    Kiro,
 }
 
 impl Agent {
-    pub const ALL: [Agent; 4] = [Agent::Claude, Agent::Codex, Agent::Opencode, Agent::Gemini];
+    pub const ALL: [Agent; 9] = [
+        Agent::Claude,
+        Agent::Codex,
+        Agent::Opencode,
+        Agent::Gemini,
+        Agent::Antigravity,
+        Agent::Pi,
+        Agent::Grok,
+        Agent::Crush,
+        Agent::Kiro,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -35,6 +53,11 @@ impl Agent {
             Agent::Codex => "codex",
             Agent::Opencode => "opencode",
             Agent::Gemini => "gemini",
+            Agent::Antigravity => "antigravity",
+            Agent::Pi => "pi",
+            Agent::Grok => "grok",
+            Agent::Crush => "crush",
+            Agent::Kiro => "kiro",
         }
     }
 }
@@ -45,7 +68,11 @@ impl std::str::FromStr for Agent {
         Agent::ALL
             .into_iter()
             .find(|a| a.as_str() == s.to_ascii_lowercase())
-            .ok_or_else(|| format!("unknown agent {s:?} (claude, codex, opencode, gemini)"))
+            .ok_or_else(|| {
+                format!(
+                    "unknown agent {s:?} (claude, codex, opencode, gemini, antigravity, pi, grok, crush, kiro)"
+                )
+            })
     }
 }
 
@@ -93,9 +120,10 @@ pub struct Session {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Source {
-    /// A transcript file (Claude, Codex, Gemini) or an OpenCode JSON storage session file.
+    /// A transcript file (Claude, Codex, Gemini, Antigravity, Pi, Grok, Kiro) or an OpenCode
+    /// JSON storage session file.
     File { path: PathBuf },
-    /// A row set in an OpenCode SQLite database.
+    /// A row set in an OpenCode or Crush SQLite database.
     Sqlite { path: PathBuf, session_id: String },
 }
 
@@ -863,6 +891,33 @@ impl Session {
             }
         }
         out
+    }
+}
+
+impl Entry {
+    /// An entry of this kind and nothing else set.
+    pub(crate) fn new(kind: EntryKind) -> Entry {
+        Entry {
+            id: None,
+            parent_id: None,
+            turn_id: None,
+            ts: None,
+            line: None,
+            extra: None,
+            kind,
+        }
+    }
+
+    /// The tool call with this id in a message of `entries`, searched from the end (a result
+    /// usually follows its call closely).
+    pub(crate) fn find_call<'a>(entries: &'a mut [Entry], id: &str) -> Option<&'a mut ToolCall> {
+        entries.iter_mut().rev().find_map(|e| match &mut e.kind {
+            EntryKind::Message(m) => m.parts.iter_mut().find_map(|p| match p {
+                Part::ToolCall(c) if c.id == id => Some(c),
+                _ => None,
+            }),
+            _ => None,
+        })
     }
 }
 

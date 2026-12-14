@@ -74,6 +74,11 @@ The crate forbids `unsafe` code.
 | Codex | `~/.codex` | `CODEX_HOME` |
 | OpenCode | `~/.local/share/opencode` | `XDG_DATA_HOME` (uses `$XDG_DATA_HOME/opencode`), `OPENCODE_DB` (an absolute path to one database file, or a file name inside the data directory) |
 | Gemini CLI | `~/.gemini` | `GEMINI_CLI_HOME` (uses `$GEMINI_CLI_HOME/.gemini`) |
+| Antigravity CLI | `~/.gemini/antigravity-cli` | None |
+| Pi | `~/.pi/agent/sessions` | `PI_CODING_AGENT_SESSION_DIR`, else `sessionDir` in `settings.json` of the agent directory, else `sessions` in `PI_CODING_AGENT_DIR` (a leading `~` is expanded) |
+| Grok Build | `~/.grok` | `GROK_HOME` |
+| Crush | `~/.local/share/crush` | `CRUSH_GLOBAL_DATA`, or `XDG_DATA_HOME` (uses `$XDG_DATA_HOME/crush`) |
+| Kiro CLI | `~/.kiro` | `KIRO_HOME` |
 
 `~` is `HOME`, or `USERPROFILE` when `HOME` is not set. An empty variable counts as unset.
 

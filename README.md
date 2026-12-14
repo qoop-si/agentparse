@@ -1,6 +1,6 @@
 # agentparse
 
-agentparse reads the session transcripts that Claude Code, Codex, OpenCode and Gemini CLI leave on disk and turns each one into the same detailed Rust model: messages, reasoning, tool calls with typed inputs and their results already paired, shell commands with exit code, stdout, stderr, duration and background ids, token usage, compaction, and subagent sessions. It is a read-only library plus a small command line tool. It finds sessions, parses them, and never writes to a transcript, never calls the network, and never reads credentials.
+agentparse reads the session transcripts that Claude Code, Codex, OpenCode, Gemini CLI, Antigravity CLI, Pi, Grok Build, Crush and Kiro CLI leave on disk and turns each one into the same detailed Rust model: messages, reasoning, tool calls with typed inputs and their results already paired, shell commands with exit code, stdout, stderr, duration and background ids, token usage, compaction, and subagent sessions. It is a read-only library plus a small command line tool. It finds sessions, parses them, and never writes to a transcript, never calls the network, and never reads credentials.
 
 Docs: https://qoop-si.github.io/agentparse/
 
@@ -12,6 +12,13 @@ Docs: https://qoop-si.github.io/agentparse/
 | Codex | JSONL rollouts (flat, legacy and paginated generations), also `.jsonl.zst` | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, `~/.codex/archived_sessions/` | `codex-flat`, `codex-legacy`, `codex-paginated` |
 | OpenCode | SQLite database (v1 tables, v2 tables, or both for a migrated session), and the old JSON storage tree | `~/.local/share/opencode/opencode.db`, `~/.local/share/opencode/storage/` | `opencode-v1`, `opencode-v2`, `opencode-v1+v2`, `opencode-json` |
 | Gemini CLI | `.json` (G1), `.jsonl` snapshot style (G2), `.jsonl` append-only style (G3) | `~/.gemini/tmp/<project>/chats/session-*.json[l]` | `gemini-g1`, `gemini-g2`, `gemini-g3` |
+| Antigravity CLI (`agy`) | JSONL step records, a full and a compact transcript | `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl` | `antigravity-full`, `antigravity` |
+| Pi | JSONL entry tree (`id`/`parentId`); the active branch is read | `~/.pi/agent/sessions/--<cwd>--/<timestamp>_<id>.jsonl` | `pi-v3` |
+| Grok Build (`grok`) | 2.x: SQLite message store plus `meta.json` and `usage.json`; 1.x: Agent Client Protocol update stream plus `summary.json` | 2.x `~/.grok/agent-host/sessions/<id>/session.sqlite`; 1.x `~/.grok/sessions/<url-encoded cwd>/<id>/updates.jsonl` | `grok-agent-host`, `grok-acp` |
+| Crush | SQLite database per project, listed in `projects.json` | `<project>/.crush/crush.db`, registry `~/.local/share/crush/projects.json` | `crush` |
+| Kiro CLI (`kiro-cli`) | JSONL message log plus `session.json`, subagent runs in `sub-executions/` | `~/.kiro/sessions/<bucket>/sess_<id>/messages.jsonl` | `kiro-v3` |
+
+Crush records a session cost but no token counts, and Kiro records credits only, so their token counts stay 0. The default locations honour each product's own overrides (`PI_CODING_AGENT_DIR`, `PI_CODING_AGENT_SESSION_DIR`, `GROK_HOME`, `CRUSH_GLOBAL_DATA`, `KIRO_HOME`, and the ones listed in [`Roots::from_env`](src/discover.rs)).
 
 ## Install
 
@@ -53,7 +60,7 @@ fn main() -> Result<(), agentparse::Error> {
 }
 ```
 
-`parse_file` detects the product and format from the path and the first record. `tool_calls()` walks every call in order, including calls nested inside Codex code cells. Run on a Claude Code fixture from this repository:
+`parse_file` detects the product and format from the path and the first record; `detect` returns that guess on its own. OpenCode and Crush keep many sessions in one database: use `opencode::parse_db` or `crush::parse_db`, or `discover` and `parse`. `tool_calls()` walks every call in order, including calls nested inside Codex code cells. Run on a Claude Code fixture from this repository:
 
 ```
 $ sh test.sh
@@ -61,12 +68,12 @@ $ sh test.sh
   stderr: err-line
 ```
 
-Claude Code records stderr separately for some results. Codex, OpenCode and Gemini record one interleaved stream, which lands in `stdout` with `stderr` left as `None`. See [Shell Commands](https://qoop-si.github.io/agentparse/#shell).
+Claude Code records stderr separately for some results. The other products record one interleaved stream, which lands in `stdout` with `stderr` left as `None`. See [Shell Commands](https://qoop-si.github.io/agentparse/#shell).
 
 ## Command line
 
 ```bash
-agentparse list  [--agent claude|codex|opencode|gemini] [--json]
+agentparse list  [--agent claude|codex|opencode|gemini|antigravity|pi|grok|crush|kiro] [--json]
 agentparse show  <file | session id> [--json] [--full]
 agentparse stats [--agent ...] [--json]
 ```

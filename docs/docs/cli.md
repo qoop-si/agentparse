@@ -3,9 +3,9 @@
 The `agentparse` binary lists sessions, prints one as a readable transcript or as JSON, and measures how well every session on the machine parses. It uses the same library as your code and the same default locations.
 
 ```bash
-agentparse list  [--agent claude|codex|opencode|gemini] [--json]
+agentparse list  [--agent claude|codex|opencode|gemini|antigravity|pi|grok|crush|kiro] [--json]
 agentparse show  <file | session id> [--json] [--full]
-agentparse stats [--agent claude|codex|opencode|gemini] [--json]
+agentparse stats [--agent claude|codex|opencode|gemini|antigravity|pi|grok|crush|kiro] [--json]
 ```
 
 Install it with `cargo install --path .` (see [Installation](#installation)).
@@ -14,8 +14,8 @@ Install it with `cargo install --path .` (see [Installation](#installation)).
 
 | Topic | Behavior |
 |---|---|
-| Locations | The default locations and environment overrides from `Roots::from_env()`: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DB` and `XDG_DATA_HOME`, `GEMINI_CLI_HOME` |
-| `--agent` | Limits `list` and `stats` to one product. The name is case insensitive. An unknown name prints `unknown agent "<name>" (claude, codex, opencode, gemini)` and exits with 1 |
+| Locations | The default locations and environment overrides from `Roots::from_env()`: `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DB` and `XDG_DATA_HOME`, `GEMINI_CLI_HOME`, `PI_CODING_AGENT_SESSION_DIR` and `PI_CODING_AGENT_DIR`, `GROK_HOME`, `CRUSH_GLOBAL_DATA`, `KIRO_HOME` |
+| `--agent` | Limits `list` and `stats` to one product. The name is case insensitive. An unknown name prints `unknown agent "<name>" (claude, codex, opencode, gemini, antigravity, pi, grok, crush, kiro)` and exits with 1 |
 | Warnings | Discovery warnings (an unreadable directory) go to stderr as `warning: ...` |
 | Exit status | 0 on success. 1 for usage errors, an unknown session id, or a file that cannot be parsed. The message goes to stderr |
 | Closed pipes | `agentparse list | head` exits quietly when the reader closes |

@@ -1,82 +1,14 @@
 //! Reading rows from the SQLite database and files from the JSON storage tree.
 
 use super::{Map, record::*};
+use crate::Result;
 use crate::model::*;
-use crate::{Error, Result};
-use rusqlite::types::ValueRef;
-use rusqlite::{Connection, OpenFlags, params};
+use crate::sqlite::rows_as_maps;
+pub(super) use crate::sqlite::{columns, has_table, open, sql_err};
+use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
-
-pub(super) fn sql_err(e: rusqlite::Error) -> Error {
-    Error::Sqlite(e.to_string())
-}
-
-pub(super) fn open(db: &Path) -> Result<Connection> {
-    std::fs::metadata(db)?; // a missing file is an I/O error, not an empty database
-    let conn = Connection::open_with_flags(
-        db,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )
-    .map_err(sql_err)?;
-    conn.busy_timeout(Duration::from_secs(2)).map_err(sql_err)?;
-    Ok(conn)
-}
-
-pub(super) fn has_table(conn: &Connection, name: &str) -> Result<bool> {
-    conn.query_row(
-        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-        [name],
-        |r| r.get::<_, i64>(0),
-    )
-    .map(|n| n > 0)
-    .map_err(sql_err)
-}
-
-pub(super) fn columns(conn: &Connection, table: &str) -> Result<Vec<String>> {
-    let mut stmt = conn
-        .prepare("SELECT name FROM pragma_table_info(?1)")
-        .map_err(sql_err)?;
-    let names = stmt
-        .query_map([table], |r| r.get::<_, String>(0))
-        .map_err(sql_err)?;
-    names
-        .collect::<std::result::Result<_, _>>()
-        .map_err(sql_err)
-}
-
-fn cell(v: ValueRef) -> Value {
-    match v {
-        ValueRef::Null => Value::Null,
-        ValueRef::Integer(i) => json!(i),
-        ValueRef::Real(f) => json!(f),
-        ValueRef::Text(b) | ValueRef::Blob(b) => {
-            Value::String(String::from_utf8_lossy(b).into_owned())
-        }
-    }
-}
-
-/// `SELECT *` rows as column-name maps, so older schemas with fewer columns need no special case.
-fn rows_as_maps(conn: &Connection, query: &str, session_id: &str) -> Result<Vec<Map>> {
-    let mut stmt = conn.prepare(query).map_err(sql_err)?;
-    let names: Vec<String> = stmt
-        .column_names()
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    let rows = stmt
-        .query_map(params![session_id], |r| {
-            names
-                .iter()
-                .enumerate()
-                .map(|(i, n)| Ok((n.clone(), cell(r.get_ref(i)?))))
-                .collect::<rusqlite::Result<Map>>()
-        })
-        .map_err(sql_err)?;
-    rows.collect::<std::result::Result<_, _>>().map_err(sql_err)
-}
 
 /// The session row of `table`, or `None` when the table or the row does not exist.
 pub(super) fn session_row(conn: &Connection, table: &str, id: &str) -> Result<Option<Map>> {
