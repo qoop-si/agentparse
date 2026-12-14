@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/qoop-si/agentparse/compare/v0.1.1...v0.2.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* Agent and Roots gain variants and fields, and Agent::ALL is now [Agent; 9], so exhaustive matches and Roots struct literals must be updated.
+
+### Features
+
+* parse Antigravity CLI, Pi, Grok Build, Crush and Kiro CLI ([a02dd9c](https://github.com/qoop-si/agentparse/commit/a02dd9cdf9b4470fb4bd14248cc719ec29fc4cbb))
+
+
+### Bug Fixes
+
+* build the read-only SQLite opener and its tests on Windows ([3113dad](https://github.com/qoop-si/agentparse/commit/3113dadf56c7b30ed78252311319804971a603f3))
+
 ## [0.1.1](https://github.com/qoop-si/agentparse/compare/v0.1.0...v0.1.1) (2026-12-06)
 
 
