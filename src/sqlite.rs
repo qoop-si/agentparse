@@ -139,6 +139,7 @@ impl TempCopy {
 /// must not exist yet, so a folder planted by someone else or left by a killed run is never used.
 fn private_dir() -> Result<PathBuf> {
     static N: AtomicU64 = AtomicU64::new(0);
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -221,6 +222,7 @@ pub(crate) fn rows_as_maps(conn: &Connection, query: &str, session_id: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     /// A WAL database with `n` rows, its writer kept open with checkpoints off.
@@ -252,6 +254,7 @@ mod tests {
         v
     }
 
+    #[cfg(unix)]
     fn read_only(dir: &Path, on: bool) {
         let mode = if on { 0o555 } else { 0o755 };
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
@@ -268,6 +271,7 @@ mod tests {
         assert_eq!(names(t.path()), ["a.db", "a.db-shm", "a.db-wal"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_closed_wal_database_gets_no_side_files() {
         let t = tempfile::tempdir().unwrap();
@@ -287,6 +291,7 @@ mod tests {
         assert_eq!(in_read_only_folder.unwrap().unwrap(), 2);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_wal_without_its_index_is_read_from_a_copy() {
         let t = tempfile::tempdir().unwrap();
@@ -324,6 +329,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_unusable_shm_falls_back_to_a_copy() {
         let t = tempfile::tempdir().unwrap();
@@ -345,6 +351,7 @@ mod tests {
         assert_eq!(n.unwrap().unwrap(), 4);
     }
 
+    #[cfg(unix)]
     #[test]
     fn copies_go_to_a_new_private_folder() {
         let a = private_dir().unwrap();
