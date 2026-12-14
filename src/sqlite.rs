@@ -366,7 +366,9 @@ mod tests {
     #[test]
     fn uri_escapes_query_characters() {
         let t = tempfile::tempdir().unwrap();
-        let dir = t.path().join("a?b#c%d");
+        // Windows refuses `?` in a file name, so it is tested on unix only.
+        let name = if cfg!(windows) { "a#c%d" } else { "a?b#c%d" };
+        let dir = t.path().join(name);
         std::fs::create_dir(&dir).unwrap();
         let db = dir.join("a.db");
         drop(writer(&db, 1));
