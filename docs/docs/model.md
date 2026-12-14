@@ -37,7 +37,7 @@ All model types implement `Serialize` and `Deserialize`. The JSON that `agentpar
 
 | Rule | Detail |
 |---|---|
-| Enum names | `snake_case` (`ToolStatus::Ok` is `"ok"`). `Agent` is lowercase (`"claude"`, `"codex"`, `"opencode"`, `"gemini"`) |
+| Enum names | `snake_case` (`ToolStatus::Ok` is `"ok"`). `Agent` is lowercase (`"claude"`, `"codex"`, `"opencode"`, `"gemini"`, `"antigravity"`, `"pi"`, `"grok"`, `"crush"`, `"kiro"`) |
 | Entry kind | An `Entry` is flattened. The kind is the `"type"` key next to the entry fields: `message`, `compaction`, `turn`, `settings`, `notice`, `hook`, `error`, `rewind`, `other` |
 | Part kind | `"type"` key: `text`, `reasoning`, `attachment`, `tool_call`, `tool_result`, `other` |
 | Tool kind | `"kind"` key: `shell`, `process`, `read`, `write`, `edit`, `patch`, `search`, `glob`, `list`, `web_fetch`, `web_search`, `todo`, `task`, `mcp`, `code`, `question`, `plan`, `skill`, `other` |
@@ -72,8 +72,13 @@ A real session header, from `agentparse show tests/fixtures/claude/main-session.
 | `Codex` | `codex` |
 | `Opencode` | `opencode` |
 | `Gemini` | `gemini` |
+| `Antigravity` | `antigravity` |
+| `Pi` | `pi` |
+| `Grok` | `grok` |
+| `Crush` | `crush` |
+| `Kiro` | `kiro` |
 
-`Agent::ALL` lists the four. `"codex".parse::<Agent>()` works and ignores case.
+`Agent::ALL` lists the nine. `"codex".parse::<Agent>()` works and ignores case.
 
 ## Session
 
@@ -100,8 +105,8 @@ A real session header, from `agentparse show tests/fixtures/claude/main-session.
 
 | Variant | Fields | Meaning |
 |---|---|---|
-| `File` | `path` | A transcript file (Claude Code, Codex, Gemini CLI) or an OpenCode JSON storage session file |
-| `Sqlite` | `path`, `session_id` | A set of rows in an OpenCode database |
+| `File` | `path` | A transcript file (Claude Code, Codex, Gemini CLI, Antigravity CLI, Pi, Grok Build, Kiro CLI) or an OpenCode JSON storage session file |
+| `Sqlite` | `path`, `session_id` | A set of rows in an OpenCode or Crush database |
 
 ### ParentLink
 

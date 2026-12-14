@@ -1,6 +1,6 @@
 # Rust API
 
-Everything public is re-exported from the crate root, except the OpenCode functions, which live in `agentparse::opencode`. The model types (`Session`, `Entry`, `Tool`, and the rest) are described on [Sessions and Entries](#model).
+Everything public is re-exported from the crate root, except the OpenCode functions, which live in `agentparse::opencode`, and the Crush one, `agentparse::crush::parse_db`. The model types (`Session`, `Entry`, `Tool`, and the rest) are described on [Sessions and Entries](#model).
 
 ```rust
 use agentparse::{
@@ -25,6 +25,7 @@ The crate forbids `unsafe` code. All functions are synchronous and only read.
 | `opencode::list(db)` | List the sessions in one OpenCode database |
 | `opencode::parse_db(db, id)` | Parse one session from an OpenCode database |
 | `opencode::parse_storage_file(path)` | Parse one session from the old OpenCode JSON tree |
+| `crush::parse_db(db, id)` | Parse one session from a Crush project database |
 
 ## parse_file
 
@@ -38,10 +39,10 @@ Parses one session file. The product and format are detected from the file exten
 |---|---|
 | A `.jsonl.zst` file | Decoded and parsed as a Codex rollout |
 | A `.json` file | A Gemini CLI G1 chat, or an OpenCode legacy session file |
-| A `.jsonl` file | Claude Code, Codex or Gemini CLI, from the first parseable JSON object among the first 32 lines. A corrupt line near the top does not hide the format |
+| A `.jsonl` file | Claude Code, Codex or Gemini CLI, from the first parseable JSON object among the first 32 lines. Antigravity CLI, Pi, Grok Build and Kiro CLI files are told apart by their path layout (Pi, by its header record) before that |
 | Anything else | `Error::NotASession` |
 
-An OpenCode database holds many sessions, so it is not a session file. Use `opencode::list` and `opencode::parse_db`.
+An OpenCode or Crush database holds many sessions, so it is not a session file. Use `opencode::list` and `opencode::parse_db`, or `crush::parse_db` (`parse_file` on a Crush database returns `Error::NotASession`). `detect(path)` returns the product `parse_file` would pick, or `None`.
 
 ```rust
 use agentparse::{Tool, parse_file};
@@ -72,7 +73,7 @@ Parses only the last `max_bytes` of a JSONL transcript, for Claude Code and Code
 
 | Rule | Detail |
 |---|---|
-| Which products | Claude Code and Codex. Gemini CLI, OpenCode, and `.zst` files are parsed whole |
+| Which products | Claude Code and Codex. Every other product (Gemini CLI, OpenCode, Antigravity CLI, Pi, Grok Build, Crush, Kiro CLI) and `.zst` files are parsed whole |
 | Small files | A file no longer than `max_bytes + 1` is parsed whole |
 | Line numbers | `Entry.line` and `Warning.line` count from the start of the window, not the file |
 | Missing context | A result whose call is before the window stays as `Part::ToolResult`, with a warning |
@@ -96,7 +97,7 @@ fn main() -> Result<(), agentparse::Error> {
 pub fn parse_reader(agent: Agent, reader: impl BufRead, source: Source) -> Result<Session>
 ```
 
-Parses a transcript of a known product from any reader of lines. It works for Claude Code, Codex and Gemini CLI. For `Agent::Opencode` it returns `Error::NotASession`, because OpenCode sessions are not a line stream. `source` is only recorded in `Session.source`. Nothing is opened from it.
+Parses a transcript of a known product from any reader of lines. It works for Claude Code, Codex, Gemini CLI, Antigravity CLI, Pi, Grok Build and Kiro CLI; Grok Build and Kiro CLI also read the session header file beside the `source` path when there is one. For `Agent::Opencode` and `Agent::Crush` it returns `Error::NotASession`, because their sessions are in a database, not a line stream. `source` is only recorded in `Session.source`. Nothing is opened from it.
 
 ```rust
 use agentparse::{Agent, Source, parse_reader};
@@ -135,7 +136,7 @@ Lists sessions under the roots without parsing them. It never fails.
 | A directory that exists but cannot be read | A `Warning` with the path and the error. An unreadable history never looks like an empty one |
 | An OpenCode database that cannot be read | A `Warning` |
 
-The returned list is in the order Claude Code, Codex, OpenCode, Gemini CLI. Inside a product the order is by path. Sort by `updated_at` if you need recency.
+The returned list is in the order Claude Code, Codex, OpenCode, Gemini CLI, Antigravity CLI, Pi, Grok Build, Crush, Kiro CLI. Inside a product the order is by path. Sort by `updated_at` if you need recency.
 
 ```rust
 use agentparse::{Roots, Usage, discover, parse};
@@ -164,6 +165,11 @@ Where each product's sessions are found:
 | Codex | `rollout-*.jsonl` and `rollout-*.jsonl.zst` under `<codex>/sessions` and `<codex>/archived_sessions`, up to 4 levels deep |
 | OpenCode | Every `opencode*.db` in the data directory (or the one database file given), then legacy JSON sessions in `storage/session/<project>/<id>.json` that no database already holds |
 | Gemini CLI | `<gemini>/tmp/<project>/chats/session-*.json[l]`, and subagents in `chats/<parent session id>/*.jsonl`. When a `.json` has a `.jsonl` twin, only the `.jsonl` is listed |
+| Antigravity CLI | `<antigravity>/brain/<id>/.system_generated/logs/transcript_full.jsonl`, else `transcript.jsonl` |
+| Pi | `<pi>/--<cwd>--/<timestamp>_<id>.jsonl`, and `*.jsonl` directly in a session directory Pi was given |
+| Grok Build | `<grok>/sessions/<url-encoded cwd>/<id>/updates.jsonl`; `summary.json` names a subagent's parent |
+| Crush | The `crush.db` of every project in `projects.json` (or the one database given). A project whose database is gone is a warning |
+| Kiro CLI | `<kiro>/sessions/<bucket>/sess_<id>/messages.jsonl`, and subagent runs in `sub-executions/*.jsonl` |
 
 ## Roots
 
@@ -174,6 +180,11 @@ pub struct Roots {
     pub codex: Option<PathBuf>,
     pub opencode: Option<PathBuf>,
     pub gemini: Option<PathBuf>,
+    pub antigravity: Option<PathBuf>,
+    pub pi: Option<PathBuf>,
+    pub grok: Option<PathBuf>,
+    pub crush: Option<PathBuf>,
+    pub kiro: Option<PathBuf>,
 }
 
 impl Roots {
@@ -187,6 +198,11 @@ impl Roots {
 | `codex` | The Codex home (`~/.codex`). Rollouts are under `sessions/` and `archived_sessions/` |
 | `opencode` | The OpenCode data directory (`~/.local/share/opencode`) or one database file |
 | `gemini` | The Gemini directory (`~/.gemini`). Chats are under `tmp/<project>/chats/` |
+| `antigravity` | The Antigravity CLI data directory (`~/.gemini/antigravity-cli`). Transcripts are under `brain/<id>/.system_generated/logs/` |
+| `pi` | Pi's sessions directory (`~/.pi/agent/sessions`): `--<cwd>--/<timestamp>_<id>.jsonl`, or the files directly in it when Pi was given a session directory |
+| `grok` | The Grok Build home (`~/.grok`). Sessions are under `sessions/<cwd>/<id>/` |
+| `crush` | Crush's global data directory (`~/.local/share/crush`), whose `projects.json` names each project's database, or one database file |
+| `kiro` | The Kiro home (`~/.kiro`). Sessions are under `sessions/<bucket>/sess_<id>/` |
 
 `Roots::default()` has every field `None`, which discovers nothing. Fill in only the products you want.
 
@@ -198,6 +214,11 @@ impl Roots {
 | Codex | `CODEX_HOME`, else `~/.codex` |
 | OpenCode | `OPENCODE_DB` (an absolute path is the database, a bare name is looked up in the data directory), and `XDG_DATA_HOME` (data directory is `$XDG_DATA_HOME/opencode`), else `~/.local/share/opencode` |
 | Gemini CLI | `GEMINI_CLI_HOME` (uses `$GEMINI_CLI_HOME/.gemini`), else `~/.gemini` |
+| Antigravity CLI | `~/.gemini/antigravity-cli`. It reads no override |
+| Pi | `PI_CODING_AGENT_SESSION_DIR`, else `sessionDir` in `settings.json` of the agent directory, else `sessions` in `PI_CODING_AGENT_DIR` (default `~/.pi/agent`). A leading `~` is expanded |
+| Grok Build | `GROK_HOME`, else `~/.grok` |
+| Crush | `CRUSH_GLOBAL_DATA`, else `$XDG_DATA_HOME/crush`, else `~/.local/share/crush` |
+| Kiro CLI | `KIRO_HOME`, else `~/.kiro` |
 
 `~` is `HOME`, or `USERPROFILE` when `HOME` is unset. An empty variable counts as unset.
 
@@ -307,9 +328,9 @@ fn main() {
 | `Origin::is_synthetic` | `fn is_synthetic(self) -> bool`. Any origin except `Human` and `Model` |
 | `Usage::total` | `fn total(&self) -> u64`. `input + output + cache_read + cache_write`, saturating |
 | `Usage::add` | `fn add(&mut self, other: &Usage)`. Saturating. `cost_usd` stays `None` only if neither side has one |
-| `Agent::as_str` | `fn as_str(self) -> &'static str`. `claude`, `codex`, `opencode`, `gemini` |
-| `Agent::ALL` | `[Agent; 4]` |
-| `Agent: FromStr` | Parses the four names, ignoring case. The error is a `String` |
+| `Agent::as_str` | `fn as_str(self) -> &'static str`. `claude`, `codex`, `opencode`, `gemini`, `antigravity`, `pi`, `grok`, `crush`, `kiro` |
+| `Agent::ALL` | `[Agent; 9]` |
+| `Agent: FromStr` | Parses the nine names, ignoring case. The error is a `String` |
 
 ## JSON round trip
 

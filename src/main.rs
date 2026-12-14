@@ -20,7 +20,7 @@ macro_rules! say {
 }
 
 const USAGE: &str = "usage:
-  agentparse list  [--agent claude|codex|opencode|gemini] [--json]
+  agentparse list  [--agent claude|codex|opencode|gemini|antigravity|pi|grok|crush|kiro] [--json]
   agentparse show  <file | session id> [--json] [--full]
   agentparse stats [--agent ...] [--json]";
 

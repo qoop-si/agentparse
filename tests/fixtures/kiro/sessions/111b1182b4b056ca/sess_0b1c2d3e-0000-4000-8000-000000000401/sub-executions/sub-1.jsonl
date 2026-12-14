@@ -1,0 +1,2 @@
+{"id":"5d1e0000-0000-4000-8000-000000000101","timestamp":"2026-12-13T10:00:08.100Z","payload":{"type":"user","content":"List the files","source":"api","subExecutionId":"sub-1"}}
+{"id":"sub-act-1-say","timestamp":"2026-12-13T10:00:10.000Z","payload":{"type":"assistant","content":"Two files.","operationType":"Say","executionId":"exec-2","turnId":"turn-2","subExecutionId":"sub-1"}}

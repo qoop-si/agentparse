@@ -1,6 +1,6 @@
 # Usage and Status
 
-The four products count tokens, name outcomes and label content in different ways. agentparse picks one convention for each and maps every product onto it. This page lists the rules.
+The tables on this page cover Claude Code, Codex, OpenCode and Gemini CLI; Antigravity CLI, Pi, Grok Build, Crush and Kiro CLI are not in them yet. The four products count tokens, name outcomes and label content in different ways. agentparse picks one convention for each and maps every product onto it. This page lists the rules.
 
 ## Usage
 

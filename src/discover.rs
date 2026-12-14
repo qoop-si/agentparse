@@ -1,6 +1,6 @@
 //! Finding sessions on disk without parsing them.
 
-use crate::{Agent, Source, Warning, codex, opencode};
+use crate::{Agent, Source, Warning, antigravity, codex, crush, opencode};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -18,17 +18,32 @@ pub struct Roots {
     pub opencode: Option<PathBuf>,
     /// Gemini dir (`~/.gemini`); chats are under `tmp/<project>/chats/`.
     pub gemini: Option<PathBuf>,
+    /// Antigravity CLI data dir (`~/.gemini/antigravity-cli`); transcripts are under
+    /// `brain/<id>/.system_generated/logs/`.
+    pub antigravity: Option<PathBuf>,
+    /// Pi sessions dir (`~/.pi/agent/sessions`): `--<cwd>--/<timestamp>_<id>.jsonl`, or the
+    /// files directly in it when Pi was given a session dir.
+    pub pi: Option<PathBuf>,
+    /// Grok Build home (`~/.grok`); sessions are under `sessions/<cwd>/<id>/`.
+    pub grok: Option<PathBuf>,
+    /// Crush global data dir (`~/.local/share/crush`), whose `projects.json` names each
+    /// project's data dir and its `crush.db`; or one database file.
+    pub crush: Option<PathBuf>,
+    /// Kiro home (`~/.kiro`); sessions are under `sessions/<bucket>/sess_<id>/`.
+    pub kiro: Option<PathBuf>,
 }
 
 impl Roots {
     /// The products' default locations, honoring the overrides each product itself reads:
-    /// `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DB` / `XDG_DATA_HOME`, `GEMINI_CLI_HOME`.
+    /// `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_DB` / `XDG_DATA_HOME`, `GEMINI_CLI_HOME`,
+    /// `PI_CODING_AGENT_SESSION_DIR` / `PI_CODING_AGENT_DIR`, `GROK_HOME`, `CRUSH_GLOBAL_DATA` /
+    /// `XDG_DATA_HOME`, `KIRO_HOME`. Antigravity reads no override.
     pub fn from_env() -> Roots {
-        let var = |k: &str| {
-            std::env::var_os(k)
-                .filter(|v| !v.is_empty())
-                .map(PathBuf::from)
-        };
+        Roots::from_vars(|k| std::env::var_os(k))
+    }
+
+    fn from_vars(get: impl Fn(&str) -> Option<std::ffi::OsString>) -> Roots {
+        let var = |k: &str| get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
         let home = var("HOME").or_else(|| var("USERPROFILE"));
         let in_home = |rel: &str| home.as_ref().map(|h| h.join(rel));
         let opencode_dir = var("XDG_DATA_HOME")
@@ -39,6 +54,27 @@ impl Roots {
             Some(name) => opencode_dir.map(|d| d.join(name)),
             None => opencode_dir,
         };
+        // Pi expands a leading `~` in its own variables.
+        let tilde = |p: PathBuf| match p.strip_prefix("~") {
+            Ok(rest) => home.as_ref().map_or(p.clone(), |h| h.join(rest)),
+            Err(_) => p,
+        };
+        // Pi's order (main.ts:746-749): the variable, then `sessionDir` in the global settings.json
+        // (settings-manager.ts:729), then `<agent dir>/sessions`.
+        let pi_dir = var("PI_CODING_AGENT_DIR")
+            .map(tilde)
+            .or_else(|| in_home(".pi/agent"));
+        let pi = var("PI_CODING_AGENT_SESSION_DIR")
+            .map(tilde)
+            .or_else(|| {
+                let settings = pi_dir.as_ref()?.join("settings.json");
+                let dir = json_str(&settings, "sessionDir").filter(|d| !d.is_empty())?;
+                Some(tilde(PathBuf::from(dir)))
+            })
+            .or_else(|| pi_dir.map(|d| d.join("sessions")));
+        let crush = var("CRUSH_GLOBAL_DATA")
+            .or_else(|| var("XDG_DATA_HOME").map(|d| d.join("crush")))
+            .or_else(|| in_home(".local/share/crush"));
         Roots {
             claude: var("CLAUDE_CONFIG_DIR").or_else(|| in_home(".claude")),
             codex: var("CODEX_HOME").or_else(|| in_home(".codex")),
@@ -46,6 +82,11 @@ impl Roots {
             gemini: var("GEMINI_CLI_HOME")
                 .map(|h| h.join(".gemini"))
                 .or_else(|| in_home(".gemini")),
+            antigravity: in_home(".gemini/antigravity-cli"),
+            pi,
+            grok: var("GROK_HOME").or_else(|| in_home(".grok")),
+            crush,
+            kiro: var("KIRO_HOME").or_else(|| in_home(".kiro")),
         }
     }
 }
@@ -85,6 +126,22 @@ pub fn discover(roots: &Roots) -> (Vec<SessionRef>, Vec<Warning>) {
     }
     if let Some(root) = &roots.gemini {
         gemini(&root.join("tmp"), &mut found);
+    }
+    if let Some(root) = &roots.antigravity {
+        antigravity_root(&root.join("brain"), &mut found);
+    }
+    if let Some(root) = &roots.pi {
+        pi(root, &mut found);
+    }
+    if let Some(root) = &roots.grok {
+        grok(&root.join("sessions"), &mut found);
+        grok_store(&root.join("agent-host/sessions"), &mut found);
+    }
+    if let Some(root) = &roots.crush {
+        crush_root(root, &mut found);
+    }
+    if let Some(root) = &roots.kiro {
+        kiro(&root.join("sessions"), &mut found);
     }
     (found.refs, found.warnings)
 }
@@ -278,15 +335,162 @@ fn gemini(tmp: &Path, found: &mut Found) {
     }
 }
 
+/// `brain/<id>/.system_generated/logs/transcript_full.jsonl`, else `transcript.jsonl`.
+fn antigravity_root(brain: &Path, found: &mut Found) {
+    for conversation in found.dirs(brain) {
+        let logs = conversation.join(".system_generated/logs");
+        let full = logs.join(antigravity::FULL);
+        let path = if full.is_file() {
+            full
+        } else {
+            logs.join("transcript.jsonl")
+        };
+        if path.is_file() {
+            found.push(Agent::Antigravity, file_name(&conversation), &path, None);
+        }
+    }
+}
+
+/// `--<cwd>--/<timestamp>_<id>.jsonl`, and `*.jsonl` directly in a session dir Pi was given.
+fn pi(root: &Path, found: &mut Found) {
+    for path in found.walk(root, 1) {
+        if path.extension().is_some_and(|e| e == "jsonl") {
+            let id = header_str(&path, "id").unwrap_or_else(|| {
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default();
+                stem.split_once('_').map_or(stem, |(_, id)| id).to_string()
+            });
+            found.push(Agent::Pi, id, &path, None);
+        }
+    }
+}
+
+/// Grok 2.x: `agent-host/sessions/<id>/session.sqlite`, one store per session.
+fn grok_store(sessions: &Path, found: &mut Found) {
+    for session in found.dirs(sessions) {
+        let path = session.join(crate::grok::STORE);
+        if path.is_file() {
+            let id = json_str(&session.join("meta.json"), "sessionId");
+            found.push(
+                Agent::Grok,
+                id.unwrap_or_else(|| file_name(&session)),
+                &path,
+                None,
+            );
+        }
+    }
+}
+
+/// `sessions/<url-encoded cwd>/<id>/updates.jsonl`; `summary.json` names a subagent's parent.
+fn grok(sessions: &Path, found: &mut Found) {
+    for bucket in found.dirs(sessions) {
+        for session in found.dirs(&bucket) {
+            let path = session.join("updates.jsonl");
+            if path.is_file() {
+                let parent = json_str(&session.join("summary.json"), "parent_session_id");
+                found.push(Agent::Grok, file_name(&session), &path, parent);
+            }
+        }
+    }
+}
+
+/// The `crush.db` of every project in `projects.json` (or the one database given). A project
+/// whose database is gone is a warning.
+fn crush_root(root: &Path, found: &mut Found) {
+    let dbs = if root.is_file() {
+        vec![root.to_path_buf()]
+    } else {
+        let registry = root.join("projects.json");
+        let projects = match std::fs::read(&registry) {
+            Ok(bytes) => match serde_json::from_slice::<Value>(&bytes) {
+                Ok(v) => v.get("projects").and_then(Value::as_array).cloned(),
+                Err(e) => {
+                    found.warn(format!("{}: {e}", registry.display()));
+                    None
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                found.warn(format!("{}: {e}", registry.display()));
+                None
+            }
+        };
+        let mut dbs: Vec<PathBuf> = Vec::new();
+        for p in projects.unwrap_or_default() {
+            let field = |k: &str| p.get(k).and_then(Value::as_str).map(PathBuf::from);
+            let Some(data) = field("data_dir") else {
+                continue;
+            };
+            // A relative data dir is relative to its project.
+            let data = match field("path") {
+                Some(project) if data.is_relative() => project.join(data),
+                _ => data,
+            };
+            let db = data.join("crush.db");
+            if !dbs.contains(&db) {
+                dbs.push(db);
+            }
+        }
+        dbs
+    };
+    for db in dbs {
+        if !db.is_file() {
+            found.warn(format!(
+                "{}: crush project database is missing",
+                db.display()
+            ));
+            continue;
+        }
+        match crush::list(&db) {
+            Ok(refs) => found.refs.extend(refs),
+            Err(e) => found.warn(format!("{}: {e}", db.display())),
+        }
+    }
+}
+
+/// `sessions/<bucket>/sess_<id>/messages.jsonl` and subagent runs in `sub-executions/*.jsonl`.
+fn kiro(sessions: &Path, found: &mut Found) {
+    for bucket in found.dirs(sessions) {
+        for session in found.dirs(&bucket) {
+            let id = file_name(&session);
+            if !id.starts_with("sess_") {
+                continue;
+            }
+            let path = session.join("messages.jsonl");
+            if path.is_file() {
+                let parent = json_str(&session.join("session.json"), "parentSessionId");
+                found.push(Agent::Kiro, id.clone(), &path, parent);
+            }
+            for sub in found.files(&session.join("sub-executions")) {
+                if sub.extension().is_some_and(|e| e == "jsonl") {
+                    let sub_id = sub.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+                    found.push(Agent::Kiro, sub_id.to_string(), &sub, Some(id.clone()));
+                }
+            }
+        }
+    }
+}
+
+/// A string field of a small JSON file, `None` when the file or field is missing.
+fn json_str(path: &Path, key: &str) -> Option<String> {
+    let v: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    v.get(key)?.as_str().map(str::to_string)
+}
+
+/// A string field of a JSONL file's first line.
+fn header_str(path: &Path, key: &str) -> Option<String> {
+    let f = std::fs::File::open(path).ok()?;
+    let mut line = String::new();
+    std::io::BufReader::new(f).read_line(&mut line).ok()?;
+    let v: Value = serde_json::from_str(&line).ok()?;
+    v.get(key)?.as_str().map(str::to_string)
+}
+
 /// The header's `sessionId` of a JSONL chat, else the file stem.
 fn gemini_id(path: &Path) -> String {
-    let header = std::fs::File::open(path).ok().and_then(|f| {
-        let mut line = String::new();
-        std::io::BufReader::new(f).read_line(&mut line).ok()?;
-        let v: Value = serde_json::from_str(&line).ok()?;
-        v.get("sessionId")?.as_str().map(str::to_string)
-    });
-    header.unwrap_or_else(|| {
+    header_str(path, "sessionId").unwrap_or_else(|| {
         path.file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or_default()
@@ -314,6 +518,59 @@ mod tests {
     fn touch(path: &Path, body: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, body).unwrap();
+    }
+
+    #[test]
+    fn roots_from_env_precedence_and_tilde() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("home");
+        let roots = |vars: &[(&str, &str)]| {
+            let mut map: std::collections::HashMap<String, std::ffi::OsString> = vars
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.into()))
+                .collect();
+            map.insert("HOME".into(), home.clone().into());
+            Roots::from_vars(|k| map.get(k).cloned())
+        };
+        let r = roots(&[]);
+        assert_eq!(r.pi, Some(home.join(".pi/agent/sessions")));
+        assert_eq!(r.grok, Some(home.join(".grok")));
+        assert_eq!(r.kiro, Some(home.join(".kiro")));
+        assert_eq!(r.crush, Some(home.join(".local/share/crush")));
+        assert_eq!(r.antigravity, Some(home.join(".gemini/antigravity-cli")));
+
+        // Pi: the agent dir with ~, then settings.json sessionDir, then the session variable.
+        let r = roots(&[("PI_CODING_AGENT_DIR", "~/pi")]);
+        assert_eq!(r.pi, Some(home.join("pi/sessions")));
+        touch(
+            &home.join("pi/settings.json"),
+            r#"{"sessionDir": "~/kept"}"#,
+        );
+        let r = roots(&[("PI_CODING_AGENT_DIR", "~/pi")]);
+        assert_eq!(r.pi, Some(home.join("kept")));
+        let r = roots(&[
+            ("PI_CODING_AGENT_DIR", "~/pi"),
+            ("PI_CODING_AGENT_SESSION_DIR", "~/env"),
+        ]);
+        assert_eq!(r.pi, Some(home.join("env")));
+
+        let r = roots(&[
+            ("CRUSH_GLOBAL_DATA", "/g"),
+            ("XDG_DATA_HOME", "/x"),
+            ("GROK_HOME", "/gh"),
+            ("KIRO_HOME", ""),
+        ]);
+        assert_eq!(r.crush, Some(PathBuf::from("/g")));
+        assert_eq!(r.grok, Some(PathBuf::from("/gh")));
+        assert_eq!(
+            r.kiro,
+            Some(home.join(".kiro")),
+            "an empty variable is unset"
+        );
+        assert_eq!(
+            roots(&[("XDG_DATA_HOME", "/x")]).crush,
+            Some(PathBuf::from("/x/crush"))
+        );
     }
 
     #[test]
@@ -369,6 +626,7 @@ mod tests {
             codex: Some(r.join("codex")),
             opencode: Some(r.join("missing-opencode")),
             gemini: Some(r.join("gemini")),
+            ..Default::default()
         };
         let (refs, _) = discover(&roots);
         let got: Vec<(Agent, &str, Option<&str>)> = refs

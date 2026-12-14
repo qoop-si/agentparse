@@ -4,9 +4,9 @@ version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-description = "Parse Claude Code, Codex, OpenCode and Gemini CLI session transcripts into one detailed model"
+description = "Parse Claude Code, Codex, OpenCode, Gemini CLI, Antigravity CLI, Pi, Grok Build, Crush and Kiro CLI session transcripts into one detailed model"
 repository = "https://github.com/qoop-si/agentparse"
-keywords = ["claude", "codex", "opencode", "transcript", "parser"]
+keywords = ["claude", "codex", "coding-agent", "transcript", "parser"]
 categories = ["parser-implementations", "development-tools"]
 
 [dependencies]
